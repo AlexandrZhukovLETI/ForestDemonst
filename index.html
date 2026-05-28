@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Поиск ломаной</title>
+    <style>
+      :root {
+        --bg: #f4f7f4;
+        --card-bg: #ffffff;
+        --text-main: #2c3e2d;
+        --text-muted: #667a66;
+        --primary: #2e7d32;
+        --primary-hover: #1b5e20;
+        --border: #d1d9d1;
+        --code-bg: #1e231e;
+        --radius: 6px;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background-color: var(--bg);
+        color: var(--text-main);
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 30px 20px;
+        line-height: 1.5;
+      }
+
+      h2 {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: var(--primary);
+        margin-bottom: 1.5rem;
+        border-bottom: 2px solid var(--border);
+        padding-bottom: 10px;
+      }
+
+      .card {
+        background: var(--card-bg);
+        padding: 24px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        margin-bottom: 20px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 15px;
+        margin-bottom: 20px;
+      }
+
+      .input-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .input-group label {
+        font-weight: 600;
+        font-size: 0.85rem;
+        color: var(--text-muted);
+      }
+
+      input, select, textarea {
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font-size: 0.95rem;
+        outline: none;
+        font-family: inherit;
+      }
+
+      textarea {
+        min-height: 42px;
+        resize: vertical;
+      }
+
+      input:focus, select:focus, textarea:focus {
+        border-color: var(--primary);
+      }
+
+      .checkbox-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        font-size: 0.9rem;
+        color: var(--text-main);
+      }
+
+      .muted {
+        color: var(--text-muted);
+        font-size: 0.9rem;
+      }
+
+      button {
+        background: var(--primary);
+        color: white;
+        border: none;
+        padding: 14px 20px;
+        border-radius: var(--radius);
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        width: 100%;
+        transition: background 0.2s ease;
+      }
+
+      button:hover:not(:disabled) { background: var(--primary-hover); }
+      button:disabled { background: #bdc3bd; cursor: not-allowed; }
+
+      #status {
+        margin-top: 12px;
+        font-size: 0.85rem;
+        text-align: center;
+        color: var(--text-muted);
+      }
+
+      .result-container {
+        display: none;
+        gap: 20px;
+        margin-top: 10px;
+      }
+
+      pre {
+        background: var(--code-bg);
+        color: #e8f5e9;
+        padding: 15px;
+        border-radius: var(--radius);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 0.85rem;
+        flex: 1;
+        min-width: 320px;
+        margin: 0;
+        white-space: pre-wrap;
+        overflow: auto;
+      }
+
+      img.plot {
+        flex: 1.4;
+        min-width: 320px;
+        background: white;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        object-fit: contain;
+      }
+
+      .hidden { display: none; }
+
+      @media (max-width: 768px) {
+        .result-container { flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Поиск ломаной</h2>
+
+    <div class="card">
+      <b>Справка по задаче.</b> Программа ищет короткую ломаную траекторию, которая гарантирует выход из прямоугольного леса
+      <b>F<sub>r</sub> = [0,r] × [0,1]</b> при любом начальном положении и направлении.
+      Цель — минимизировать длину пути <b>L = n·ℓ</b>.
+      <p class="muted" style="margin-bottom: 0">
+        <b>n</b> — число звеньев ломаной; <b>r</b> — отношение длины прямоугольника к ширине;
+        <b>ℓ</b> — длина одного звена; <b>L</b> — общая длина пути; <b>θ</b> — поворот всей ломаной;
+        <b>theta-grid</b> — сколько углов θ проверяется; <b>generations</b> — число этапов оптимизации;
+        <b>popsize</b> — сколько вариантов ломаной сравнивается в одном поколении; <b>scan</b> — серия запусков для разных n и r.
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="checkbox-group" style="margin-bottom: 16px">
+        <input type="checkbox" id="param-scan" />
+        <label for="param-scan"><b>Scan-режим</b> — перебрать несколько значений n и r</label>
+      </div>
+
+      <div class="grid" id="single-params">
+        <div class="input-group">
+          <label>n</label>
+          <input type="number" id="param-n" value="6" min="1" />
+        </div>
+        <div class="input-group">
+          <label>r</label>
+          <input type="number" id="param-r" value="1.5" step="0.1" min="0" />
+        </div>
+      </div>
+
+      <div class="grid hidden" id="scan-params">
+        <div class="input-group">
+          <label>n-values</label>
+          <input id="param-n-values" value="4,6,8,10,12" />
+        </div>
+        <div class="input-group">
+          <label>r-values</label>
+          <textarea id="param-r-values">1.95,2.00,2.025,2.05,2.075,2.10,2.125,2.15,2.20,2.25</textarea>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="input-group">
+          <label>Режим</label>
+          <select id="param-mode">
+            <option value="convex" selected>convex</option>
+            <option value="mirror">mirror</option>
+            <option value="free">free</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label>Generations</label>
+          <input type="number" id="param-gen" value="100" min="1" />
+        </div>
+        <div class="input-group">
+          <label>Popsize</label>
+          <input type="number" id="param-pop" value="12" min="1" />
+        </div>
+        <div class="input-group">
+          <label>Theta Grid</label>
+          <input type="number" id="param-grid" value="720" min="10" />
+        </div>
+      </div>
+
+      <div class="checkbox-group">
+        <input type="checkbox" id="param-refine" />
+        <label for="param-refine">Уточнять худший угол theta внутри оптимизации (refine_theta)</label>
+      </div>
+      <div class="checkbox-group">
+        <input type="checkbox" id="param-polish" checked />
+        <label for="param-polish">Локальная доводка (polish)</label>
+      </div>
+
+      <p class="muted">Для браузера лучше сначала ставить generations 30–100 и theta-grid 360–720. Большие значения считаются дольше.</p>
+
+      <br />
+      <button id="run-btn" disabled>Инициализация среды...</button>
+      <div id="status">Подождите, скачиваются numpy и scipy...</div>
+    </div>
+
+    <div class="card result-container" id="result-box">
+      <pre id="output-text"></pre>
+      <img id="output-img" class="plot" alt="График результата" />
+    </div>
+
+    <script type="text/python" id="python-script">
+      import math
+      import base64
+      import io
+      import json
+      import csv
+      from dataclasses import dataclass
+
+      import numpy as np
+      from scipy.optimize import differential_evolution, minimize_scalar
+
+      import matplotlib
+      matplotlib.use("Agg")
+      import matplotlib.pyplot as plt
+
+      ZALGALLER_LAMBDA = 2.27829164144
+
+      @dataclass
+      class SearchResult:
+          n: int
+          r: float
+          length: float
+          ell: float
+          angles: np.ndarray
+          success: bool
+          message: str
+
+      def parse_float_list(text: str):
+          return [float(x.strip()) for x in text.split(",") if x.strip()]
+
+      def parse_int_list(text: str):
+          return [int(x.strip()) for x in text.split(",") if x.strip()]
+
+      def decode_angles(z: np.ndarray, n: int, mode: str) -> np.ndarray:
+          z = np.asarray(z, dtype=float)
+
+          if n == 1:
+              return np.array([0.0])
+
+          if mode == "convex":
+              return np.sort(np.r_[0.0, z[: n - 1]])
+
+          if mode == "mirror":
+              half = n // 2
+              if half == 0:
+                  return np.array([0.0])
+              a = np.sort(np.r_[0.0, z[: max(0, half - 1)]])
+              a = np.clip(a, 0.0, math.pi / 2)
+              if n % 2 == 0:
+                  angles = np.r_[a, math.pi - a[::-1]]
+              else:
+                  angles = np.r_[a, math.pi / 2, math.pi - a[::-1]]
+              return angles[:n]
+
+          if mode == "free":
+              turns = z[: n - 1]
+              angles = np.r_[0.0, np.cumsum(turns)]
+              return (angles + math.pi) % (2 * math.pi) - math.pi
+
+          raise ValueError(f"Неизвестный режим: {mode}")
+
+      def bounds_for_mode(n: int, mode: str):
+          if n <= 1:
+              return []
+          if mode == "convex":
+              return [(0.0, math.pi)] * (n - 1)
+          if mode == "mirror":
+              return [(0.0, math.pi / 2)] * max(0, n // 2 - 1)
+          if mode == "free":
+              return [(-math.pi, math.pi)] * (n - 1)
+          raise ValueError(f"Неизвестный режим: {mode}")
+
+      def polyline_vertices(angles: np.ndarray, ell: float = 1.0) -> np.ndarray:
+          steps = ell * np.column_stack((np.cos(angles), np.sin(angles)))
+          pts = np.vstack((np.zeros(2), np.cumsum(steps, axis=0)))
+          return pts
+
+      def spans_for_thetas(points: np.ndarray, thetas: np.ndarray):
+          x = points[:, 0]
+          y = points[:, 1]
+          c = np.cos(thetas)[:, None]
+          s = np.sin(thetas)[:, None]
+          qx = c * x[None, :] - s * y[None, :]
+          qy = s * x[None, :] + c * y[None, :]
+          span_x = qx.max(axis=1) - qx.min(axis=1)
+          span_y = qy.max(axis=1) - qy.min(axis=1)
+          return span_x, span_y
+
+      def need_at_theta(points_unit: np.ndarray, r: float, theta: float):
+          c = math.cos(theta)
+          st = math.sin(theta)
+          x = points_unit[:, 0]
+          y = points_unit[:, 1]
+          qx = c * x - st * y
+          qy = st * x + c * y
+          sx = float(qx.max() - qx.min())
+          sy = float(qy.max() - qy.min())
+          eps = 1e-12
+          tx = r / sx if sx > eps else float("inf")
+          ty = 1.0 / sy if sy > eps else float("inf")
+          return min(tx, ty), sx, sy
+
+      def required_ell(points_unit: np.ndarray, r: float, thetas: np.ndarray, refine_theta: bool = False, top_k: int = 3):
+          sx, sy = spans_for_thetas(points_unit, thetas)
+          eps = 1e-12
+          tx = np.full_like(sx, np.inf, dtype=float)
+          ty = np.full_like(sy, np.inf, dtype=float)
+          np.divide(r, sx, out=tx, where=sx > eps)
+          np.divide(1.0, sy, out=ty, where=sy > eps)
+          need_by_theta = np.minimum(tx, ty)
+          idx = int(np.argmax(need_by_theta))
+          best = float(need_by_theta[idx])
+          best_sx = float(sx[idx])
+          best_sy = float(sy[idx])
+          best_idx = idx
+
+          if refine_theta and len(thetas) >= 8:
+              step = float(2 * math.pi / len(thetas))
+              candidates = np.argpartition(need_by_theta, -min(top_k, len(thetas)))[-min(top_k, len(thetas)):]
+              for i in candidates:
+                  center = float(thetas[int(i)])
+                  def neg_need(t: float) -> float:
+                      val, _, _ = need_at_theta(points_unit, r, t % (2 * math.pi))
+                      return -val
+                  opt = minimize_scalar(neg_need, bounds=(center - step, center + step), method="bounded")
+                  val, local_sx, local_sy = need_at_theta(points_unit, r, float(opt.x) % (2 * math.pi))
+                  if val > best:
+                      best = float(val)
+                      best_sx, best_sy, best_idx = local_sx, local_sy, int(i)
+
+          return best, best_idx, best_sx, best_sy
+
+      def objective_factory(n: int, r: float, mode: str, thetas: np.ndarray, refine_theta: bool = False):
+          def objective(z: np.ndarray) -> float:
+              angles = decode_angles(z, n, mode)
+              pts = polyline_vertices(angles, ell=1.0)
+              ell, _, _, _ = required_ell(pts, r, thetas, refine_theta=refine_theta)
+              return n * ell
+          return objective
+
+      def optimize_one(n: int, r: float, mode: str, theta_grid: int, generations: int, popsize: int, seed: int, polish: bool, refine_theta: bool) -> SearchResult:
+          thetas = np.linspace(0.0, 2 * math.pi, theta_grid, endpoint=False)
+          bounds = bounds_for_mode(n, mode)
+          obj = objective_factory(n, r, mode, thetas, refine_theta=refine_theta)
+
+          if len(bounds) == 0:
+              z = np.array([])
+              length = obj(z)
+              angles = decode_angles(z, n, mode)
+              pts = polyline_vertices(angles, ell=1.0)
+              ell, _, _, _ = required_ell(pts, r, thetas, refine_theta=refine_theta)
+              return SearchResult(n, r, length, ell, angles, True, "n=1")
+
+          res = differential_evolution(
+              obj, bounds=bounds, maxiter=generations, popsize=popsize,
+              tol=1e-7, polish=polish, seed=seed, updating="immediate", workers=1
+          )
+          z_best = np.asarray(res.x, dtype=float)
+          angles = decode_angles(z_best, n, mode)
+          pts = polyline_vertices(angles, ell=1.0)
+          ell, _, _, _ = required_ell(pts, r, thetas, refine_theta=refine_theta)
+          return SearchResult(n, r, n * ell, ell, angles, bool(res.success), f"differential_evolution: {res.message}")
+
+      def verify_on_finer_grid(result: SearchResult, theta_grid: int, refine_theta: bool = True):
+          thetas = np.linspace(0.0, 2 * math.pi, theta_grid, endpoint=False)
+          pts_unit = polyline_vertices(result.angles, ell=1.0)
+          ell, idx, _, _ = required_ell(pts_unit, result.r, thetas, refine_theta=refine_theta)
+          return result.n * ell, float(thetas[idx]), idx
+
+      def fig_to_base64(fig):
+          buf = io.BytesIO()
+          fig.savefig(buf, format="png", dpi=180)
+          plt.close(fig)
+          buf.seek(0)
+          return "data:image/png;base64," + base64.b64encode(buf.read()).decode("utf-8")
+
+      def solve_and_plot_web(params_json: str):
+          p = json.loads(params_json)
+          res = optimize_one(
+              n=int(p['n']), r=float(p['r']), mode=p['mode'],
+              theta_grid=int(p['theta_grid']), generations=int(p['generations']),
+              popsize=int(p['popsize']), seed=1, polish=bool(p['polish']), refine_theta=bool(p['refine_theta'])
+          )
+
+          fine_length, worst_theta, _ = verify_on_finer_grid(res, 10000, bool(p['refine_theta']))
+          excess = (fine_length / ZALGALLER_LAMBDA - 1.0) * 100.0
+
+          pts = polyline_vertices(res.angles, ell=res.ell)
+          fig, ax = plt.subplots(figsize=(7, 5))
+          ax.plot(pts[:, 0], pts[:, 1], marker="o")
+          for k, (x, y) in enumerate(pts):
+              ax.text(x, y, f" P{k}", fontsize=9)
+          ax.set_aspect("equal", adjustable="box")
+          ax.grid(True, alpha=0.3)
+          ax.set_title(f"n={res.n}, r={res.r:g}, L≈{res.length:.6f}, ell≈{res.ell:.6f}")
+          ax.set_xlabel("x")
+          ax.set_ylabel("y")
+          fig.tight_layout()
+          img_base64 = fig_to_base64(fig)
+
+          angles_deg = [math.degrees(a) for a in res.angles]
+          turns_deg = np.diff(angles_deg).tolist()
+          text_out = (
+              f"ОДИНОЧНЫЙ ЗАПУСК\n"
+              f"n = {res.n} | r = {res.r} | mode = {p['mode']}\n"
+              f"L (work grid) ≈ {res.length:.9f}\n"
+              f"L (fine grid) ≈ {fine_length:.9f}\n"
+              f"ell = L/n     ≈ {fine_length / res.n:.9f}\n"
+              f"Сравнение с Залгаллером: {excess:+.4f}%\n"
+              f"Худший угол theta ≈ {math.degrees(worst_theta):.3f}°\n"
+              f"Углы alpha_i: " + ", ".join(f"{a:.3f}°" for a in angles_deg) + "\n"
+              f"Повороты phi_i: " + ", ".join(f"{a:.3f}°" for a in turns_deg) + "\n"
+              f"\n{res.message}"
+          )
+          return json.dumps({"text": text_out, "image": img_base64})
+
+      def solve_scan_web(params_json: str):
+          p = json.loads(params_json)
+          n_values = parse_int_list(p['n_values'])
+          r_values = parse_float_list(p['r_values'])
+          mode = p['mode']
+          theta_grid = int(p['theta_grid'])
+          generations = int(p['generations'])
+          popsize = int(p['popsize'])
+          polish = bool(p['polish'])
+          refine_theta = bool(p['refine_theta'])
+
+          rows = []
+          total = len(n_values) * len(r_values)
+          done = 0
+          for n in n_values:
+              for r in r_values:
+                  done += 1
+                  seed = 1 + 1000 * int(n) + int(100 * float(r))
+                  res = optimize_one(n, r, mode, theta_grid, generations, popsize, seed, polish, refine_theta)
+                  fine_length, worst_theta, _ = verify_on_finer_grid(res, 5000, refine_theta)
+                  rows.append({
+                      "n": n,
+                      "r": r,
+                      "length": fine_length,
+                      "ell": fine_length / n,
+                      "excess": (fine_length / ZALGALLER_LAMBDA - 1.0) * 100.0,
+                      "worst_theta": math.degrees(worst_theta),
+                      "angles_deg": [math.degrees(a) for a in res.angles],
+                  })
+
+          # график scan
+          fig, ax = plt.subplots(figsize=(8, 5))
+          for n in sorted(set(row["n"] for row in rows)):
+              sub = [row for row in rows if row["n"] == n]
+              sub.sort(key=lambda row: row["r"])
+              ax.plot([row["r"] for row in sub], [row["length"] for row in sub], marker="o", label=f"n={n}")
+          ax.axhline(ZALGALLER_LAMBDA, linestyle="--", label="Залгаллер 2.2782916")
+          ax.grid(True, alpha=0.3)
+          ax.set_xlabel("r = длина / ширина прямоугольника")
+          ax.set_ylabel("найденная длина L")
+          ax.set_title("Численный поиск в scan-режиме")
+          ax.legend()
+          fig.tight_layout()
+          img_base64 = fig_to_base64(fig)
+
+          best_by_r = []
+          for r in sorted(set(row["r"] for row in rows)):
+              sub = [row for row in rows if row["r"] == r]
+              best = min(sub, key=lambda row: row["length"])
+              best_by_r.append(best)
+
+          lines = [
+              "SCAN-РЕЖИМ",
+              f"n-values = {', '.join(map(str, n_values))}",
+              f"r-values = {', '.join(map(str, r_values))}",
+              f"mode = {mode}",
+              "",
+              "Лучший результат для каждого r:",
+              "r        best n     L           ell         % к Залгаллеру",
+          ]
+          for row in best_by_r:
+              lines.append(f"{row['r']:<8g} {row['n']:<10d} {row['length']:<11.6f} {row['ell']:<11.6f} {row['excess']:+.3f}%")
+
+          csv_text = "n,r,length,ell,excess_vs_zalgaller_percent,worst_theta_deg,angles_deg\n"
+          for row in rows:
+              csv_text += f"{row['n']},{row['r']},{row['length']:.9f},{row['ell']:.9f},{row['excess']:.5f},{row['worst_theta']:.6f},\"{' '.join(f'{a:.6f}' for a in row['angles_deg'])}\"\n"
+
+          return json.dumps({"text": "\n".join(lines), "image": img_base64, "csv": csv_text})
+    </script>
+
+    <script>
+      const btn = document.getElementById("run-btn");
+      const statusText = document.getElementById("status");
+      const resultBox = document.getElementById("result-box");
+      const outText = document.getElementById("output-text");
+      const outImg = document.getElementById("output-img");
+      const scanCheckbox = document.getElementById("param-scan");
+      const singleParams = document.getElementById("single-params");
+      const scanParams = document.getElementById("scan-params");
+
+      scanCheckbox.onchange = () => {
+        singleParams.classList.toggle("hidden", scanCheckbox.checked);
+        scanParams.classList.toggle("hidden", !scanCheckbox.checked);
+      };
+
+      const pythonCode = document.getElementById("python-script").textContent;
+      let lastCsv = "";
+
+      const workerCode = `
+        importScripts("https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js");
+        let pyodide;
+
+        self.onmessage = async function(e) {
+            if (e.data.type === "INIT") {
+                try {
+                    pyodide = await loadPyodide();
+                    await pyodide.loadPackage(["numpy", "scipy", "matplotlib"]);
+                    await pyodide.runPythonAsync(e.data.code);
+                    self.postMessage({ type: "READY" });
+                } catch (err) {
+                    self.postMessage({ type: "ERROR", error: err.toString() });
+                }
+            } else if (e.data.type === "RUN") {
+                try {
+                    const fn = e.data.params.scan ? "solve_scan_web" : "solve_and_plot_web";
+                    pyodide.globals.set("params_json", JSON.stringify(e.data.params));
+                    const pyResult = await pyodide.runPythonAsync(fn + "(params_json)");
+                    pyodide.globals.delete("params_json");
+                    self.postMessage({ type: "RESULT", payload: JSON.parse(pyResult) });
+                } catch (err) {
+                    self.postMessage({ type: "ERROR", error: err.toString() });
+                }
+            }
+        };
+      `;
+
+      const blob = new Blob([workerCode], { type: "application/javascript" });
+      const worker = new Worker(URL.createObjectURL(blob));
+
+      worker.onerror = function (err) {
+        btn.disabled = false;
+        btn.innerText = "Ошибка worker";
+        statusText.innerText = "Worker не запустился: " + err.message;
+        statusText.style.color = "red";
+      };
+
+      worker.onmessage = function (e) {
+        if (e.data.type === "READY") {
+          btn.disabled = false;
+          btn.innerText = "Запустить оптимизацию";
+          statusText.innerText = "Готово к работе. Вычисления будут происходить в фоне.";
+          statusText.style.color = "green";
+        } else if (e.data.type === "RESULT") {
+          const data = e.data.payload;
+          outText.innerText = data.text;
+          outImg.src = data.image;
+          resultBox.style.display = "flex";
+          lastCsv = data.csv || "";
+
+          btn.disabled = false;
+          btn.innerText = "Запустить оптимизацию";
+          statusText.innerText = `Расчет завершен (${((performance.now() - startTime) / 1000).toFixed(1)} сек)`;
+          if (lastCsv) {
+            statusText.innerHTML += ` · <a href="#" id="download-csv">скачать CSV</a>`;
+            document.getElementById("download-csv").onclick = (ev) => {
+              ev.preventDefault();
+              const csvBlob = new Blob([lastCsv], { type: "text/csv;charset=utf-8" });
+              const url = URL.createObjectURL(csvBlob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "forest_scan.csv";
+              a.click();
+              URL.revokeObjectURL(url);
+            };
+          }
+        } else if (e.data.type === "ERROR") {
+          alert("Ошибка Python:\n" + e.data.error);
+          btn.disabled = false;
+          btn.innerText = "Ошибка (см. консоль)";
+          statusText.innerText = "Произошла ошибка";
+          statusText.style.color = "red";
+        }
+      };
+
+      worker.postMessage({ type: "INIT", code: pythonCode });
+
+      let startTime = 0;
+
+      btn.onclick = () => {
+        const params = {
+          scan: document.getElementById("param-scan").checked,
+          n: document.getElementById("param-n").value,
+          r: document.getElementById("param-r").value,
+          n_values: document.getElementById("param-n-values").value,
+          r_values: document.getElementById("param-r-values").value,
+          mode: document.getElementById("param-mode").value,
+          generations: document.getElementById("param-gen").value,
+          popsize: document.getElementById("param-pop").value,
+          theta_grid: document.getElementById("param-grid").value,
+          refine_theta: document.getElementById("param-refine").checked,
+          polish: document.getElementById("param-polish").checked,
+        };
+
+        btn.disabled = true;
+        btn.innerText = "Вычисление...";
+        statusText.innerText = params.scan ? "Идет scan по нескольким n и r..." : "Идет процесс дифференциальной эволюции...";
+        statusText.style.color = "#333";
+        resultBox.style.display = "none";
+        startTime = performance.now();
+
+        worker.postMessage({ type: "RUN", params: params });
+      };
+    </script>
+  </body>
+</html>
